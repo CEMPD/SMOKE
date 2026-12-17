@@ -160,6 +160,13 @@ C.........  Determine whether combining VOC and HAPs together or not
             IF( INDEX( EANAM(V),'_NOI'  ) > 0 ) INTGRFLAG = .TRUE. 
             IF( INDEX( EANAM(V),'NONHAP') > 0 ) INTGRFLAG = .TRUE.
         END DO
+C... UNC-IE: Issue 148 - Enable INTGRFLAG for 100% non-integrated sectors
+C            (zero CINTGR='Y' sources) when EANAM lacks NONHAP and _NOI
+        IF( .NOT. INTGRFLAG .AND. ASSOCIATED( CINTGR ) ) THEN
+            IF( ANY( CINTGR == 'N' ) .AND. .NOT. ANY( CINTGR == 'Y' ) ) THEN
+                INTGRFLAG = .TRUE.
+            END IF
+        END IF
 
 C.........  Ensure that input file is a list-formatted file
         INVFMT = GETFORMT( FDEV, -1 )

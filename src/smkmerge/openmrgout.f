@@ -317,7 +317,8 @@ C............. Manual correction for HFLUX units for fires
 
             DO V = 1, NVARSET
                 IF (VNAMESET(V) == 'HFLUX') THEN
-                    VUNITSET(V) = 'BTU/hr'
+C                   VUNITSET(V) = 'BTU/hr'
+                    VUNITSET(V) = 'BTU/s' ! Unit correction (issue 155)
                 END IF
             END DO
 

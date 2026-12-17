@@ -59,7 +59,7 @@ C.........  This module contains data for day- and hour-specific data
 
 C.........  This module contains the lists of unique inventory information
         USE MODLISTS, ONLY: FIREFLAG, NUNIQCAS, UNIQCAS, UCASIDX, SCASIDX,
-     &                      UCASNKEP, ITNAMA, ITFACA, ITKEEPA
+     &                      UCASNKEP, ITFACA, ITKEEPA
 
         IMPLICIT NONE
 
@@ -461,6 +461,7 @@ C.....................  Count no of HAPs
                     DO II = SIDX(LK), EIDX(LK)    
                         JJ = IDXSRC( II,TIDX )
                         VV = CODEA ( JJ,TIDX )
+                        IF( VV > CODFLAG3 ) CYCLE
                         IV = EAIDX2( VV )
 
                         POLNAM = EANAM( VV )
@@ -479,6 +480,7 @@ C.........................  Store values when NONHAP[VOC|TOG] is found
 C.........................  Skip if it is activity data, skip                          
 C.........................  Skip if pollutant is not part of VOC or TOG, cycle
                         NV = INDEX1( POLNAM, MXIDAT, INVDNAM )
+                        IF( NV < 1 ) CYCLE
                         IF( INVSTAT( NV ) <   0  ) CYCLE
                         IF( INVDVTS( NV ) == 'N' ) CYCLE
 
@@ -487,29 +489,59 @@ C.........................  Skip if pollutant is not part of VOC or TOG, cycle
                     END DO
 
 C.....................  Process non-integrated sources
-                    IF( CINTGR( LS ) == 'N' ) THEN
+C... UNC-IE: Issue 148 - Enforce 3-category non-integrated rules and remove
+C            legacy PDDATA/PDTOTL overwrite that clobbered/doubled _NOI
+                    IF( .NOT. ASSOCIATED( CINTGR ) ) THEN
+                        ! No integrate flags associated; skip integration handling
+                    ELSE IF( CINTGR( LS ) == 'N' ) THEN
 
-C.........................  Search for HAP to converted to HAP_NOI for non-integrated source
-                        DO II = SIDX(LK), EIDX(LK)    
+C.........................  Enforce 3-category non-integrated rules for daily/hourly emissions
+                        DO II = SIDX(LK), EIDX(LK)
                             JJ = IDXSRC( II,TIDX )
                             VV = CODEA ( JJ,TIDX )
+                            IF( VV > CODFLAG3 ) CYCLE
                             IV = EAIDX2( VV )
 
                             POLNAM = EANAM( VV )
-  
-C.................................  If pollutant is not a model species, set it to zero
+
+C.................................  Category B (_NOI): retain only if ITMSPC .AND. .NOT. ITEXPL
                             IF( INDEX( POLNAM, '_NOI' ) > 0 ) THEN
                                 INVNAM = POLNAM
                                 L  = INDEX( POLNAM,'_NOI' )
-                                IF( L > 0 ) INVNAM = POLNAM( 1:L-1 )
+                                IF( L > 1 ) INVNAM = POLNAM( 1:L-1 )
                                 NVRAW = INDEX1( INVNAM, NINVTBL, ITNAMA )
-C                               IF( .NOT. ITMSPC( NVRAW ) ) EMISVA( JJ, TIDX ) = 0.0
-C.. UNC-IE: Issue 148, For non-integrated sources, only zero out if not a model species and not a kept HAPs species
-                                IF( .NOT. ITKEEPA( NVRAW ) .AND. .NOT. ITMSPC( NVRAW ) ) THEN
+                                IF( NVRAW > 0 ) THEN
+                                    IF( .NOT. ( ITMSPC( NVRAW ) .AND.
+     &                                          .NOT. ITEXPL( NVRAW ) ) ) THEN
+                                        EMISVA( JJ, TIDX ) = 0.0
+                                        DYTOTA( JJ, TIDX ) = 0.0
+                                        PDDATA( LK, IV )   = 0.0
+                                        PDTOTL( LK, IV )   = 0.0
+                                    END IF
+                                ELSE
                                     EMISVA( JJ, TIDX ) = 0.0
+                                    DYTOTA( JJ, TIDX ) = 0.0
+                                    PDDATA( LK, IV )   = 0.0
+                                    PDTOTL( LK, IV )   = 0.0
                                 END IF
-                                PDDATA( LK,IV ) = EMISVA( JJ,TIDX )
-                                PDTOTL( LK,IV ) = DYTOTA( JJ,TIDX )
+
+C.................................  Standard name VOC/TOG HAP: retain only Category A (ITMSPC .AND. ITEXPL)
+                            ELSE
+                                NV = INDEX1( POLNAM, MXIDAT, INVDNAM )
+                                IF( NV > 0 ) THEN
+                                    IF( INVDVTS( NV ) /= 'N' ) THEN
+                                        NVRAW = INDEX1( POLNAM, NINVTBL, ITNAMA )
+                                        IF( NVRAW > 0 ) THEN
+                                            IF( .NOT. ( ITMSPC( NVRAW ) .AND.
+     &                                                  ITEXPL( NVRAW ) ) ) THEN
+                                                EMISVA( JJ, TIDX ) = 0.0
+                                                DYTOTA( JJ, TIDX ) = 0.0
+                                                PDDATA( LK, IV )   = 0.0
+                                                PDTOTL( LK, IV )   = 0.0
+                                            END IF
+                                        END IF
+                                    END IF
+                                END IF
                             END IF
 
                         END DO
@@ -521,9 +553,11 @@ C.....................  Process integrated sources : NONHAPVOC = VOC - all HAPs
                         DO II = SIDX(LK), EIDX(LK)    
                             JJ = IDXSRC( II,TIDX )
                             VV = CODEA ( JJ,TIDX )
+                            IF( VV > CODFLAG3 ) CYCLE
 
                             POLNAM = EANAM( VV )
                             NV = INDEX1( POLNAM, MXIDAT, INVDNAM )
+                            IF( NV < 1 ) CYCLE
 
 C.........................  Skip if it is activity data, skip
                             IF( INVSTAT( NV ) < 0 ) CYCLE

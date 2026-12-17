@@ -49,7 +49,8 @@ C.........  This module is the inventory arrays
 C.........  This module contains the lists of unique inventory information
         USE MODLISTS, ONLY: NINVIFIP, INVCFIP, UCASNKEP, NUNIQCAS,
      &                      UNIQCAS, NINVTBL, ITNAMA, ITCASA, FIREFLAG,
-     &                      UCASIDX, SCASIDX, INVDVTS, MXIDAT, INVDNAM
+     &                      UCASIDX, SCASIDX, INVDVTS, MXIDAT, INVDNAM,
+     &                      ITMSPC, ITEXPL
 
 C.........  This module contains the information about the source category
         USE MODINFO, ONLY: NIPPA, NSRC, EANAM, NCHARS, NMAP, MAPNAM,
@@ -144,7 +145,7 @@ C...........   Local arrays
         CHARACTER(ALLLEN3), ALLOCATABLE, SAVE :: CSRCDAY  ( : )      ! sorted source/day array
 
 C...........   Other local variables
-        INTEGER          H, HS, I, II, J, K, L, LL, N, NV, S, T, V1, V2    ! counters and indices
+        INTEGER          H, HS, I, II, J, K, L, LL, N, NV, NVRAW, S, T, V1, V2    ! counters and indices
         INTEGER          L0, L1, L2, L3, L4, L5
         INTEGER          ES, NS, SS       ! end src, tmp no. src, start sourc
 
@@ -757,9 +758,29 @@ C....................  Preventing processing precomputed NONHAP[VOC|TOG]
 
                    NV = INDEX1( CNAM, MXIDAT, INVDNAM )
 
-                   IF( CINTGR( S ) == 'N' .AND. INVDVTS( NV ) /= 'N' ) THEN
-                       PNAM = TRIM( CNAM ) // '_NOI'
-                       COD = INDEX1( PNAM, NIPPA, EANAM )
+C... UNC-IE: Issue 148 - Enforce 3-category non-integrated rules per INVTABLE
+                   IF( ASSOCIATED( CINTGR ) ) THEN
+                   IF( CINTGR( S ) == 'N' .AND. NV > 0 ) THEN
+                     IF( INVDVTS( NV ) /= 'N' ) THEN
+                       NVRAW = INDEX1( CNAM, NINVTBL, ITNAMA )
+                       IF( NVRAW > 0 ) THEN
+                           ! Category B (Model = Y, Explicit = N) -> lookup _NOI
+                           IF( ITMSPC( NVRAW ) .AND. .NOT. ITEXPL( NVRAW ) ) THEN
+                               PNAM = CNAM
+                               IF( LEN_TRIM( PNAM ) > 11 ) PNAM = PNAM( 1:12 )
+                               PNAM = TRIM( PNAM ) // '_NOI'
+                               COD = INDEX1( PNAM, NIPPA, EANAM )
+                           ! Category A (Model = Y, Explicit = Y) -> retain standard COD
+                           ELSE IF( ITMSPC( NVRAW ) .AND. ITEXPL( NVRAW ) ) THEN
+                               ! COD already resolved by INDEX1( CNAM, NIPPA, EANAM )
+                           ! Category C / non-model VOC/TOG -> drop without false warning
+                           ELSE
+                               CYCLE
+                           END IF
+                       ELSE
+                           CYCLE
+                       END IF
+                     END IF
 
                    ELSE IF( CINTGR( S ) == 'Y' ) THEN
                        L = INDEX( CNAM, ETJOIN )
@@ -777,6 +798,7 @@ C....................  Preventing processing precomputed NONHAP[VOC|TOG]
                        END IF
 
                    END IF
+                   END IF   ! ASSOCIATED( CINTGR )
 
                END IF
 

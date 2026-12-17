@@ -46,7 +46,7 @@ C...........   This module is the inventory arrays
 
 C.........  This module contains the lists of unique inventory information
         USE MODLISTS, ONLY: INVSTAT, MXIDAT, INVDNAM, INVDVTS,
-     &                      ITMSPC, ITEXPL, ITNAMA, NINVTBL, ITKEEPA
+     &                      ITMSPC, ITEXPL, ITNAMA, NINVTBL
 
 C...........   This module contains the cross-reference tables
         USE MODXREF, ONLY: LNONHAP, PROC_HAPS
@@ -406,17 +406,16 @@ C.....................  If pollutant is not part of VOC or TOG, cycle
 
 C.....................  Find pollutant position in raw list
                     CPOLRAW = INDEX1( INVDNAM( CPOL ), NINVTBL, ITNAMA )
+C... UNC-IE: Issue 148 - Guard against CPOLRAW < 1 before indexing ITMSPC/ITEXPL
+                    IF( CPOLRAW < 1 ) CYCLE
 
 C.....................  If pollutant is not a model species, set it to zero
-C                   IF( .NOT. ITMSPC( CPOLRAW ) ) THEN
-C... UNC-IE: Issue 148, If pollutant is not a model species and not a kept HAPs species, set it to zero 
-                    IF( .NOT. ITKEEPA( CPOLRAW ) .AND. .NOT. ITMSPC( CPOLRAW ) ) THEN
+                    IF( .NOT. ITMSPC( CPOLRAW ) ) THEN
                         POLVAL( CURRPOS,NEM ) = 0.0
                         POLVAL( CURRPOS,NDY ) = 0.0
 
-C... UNC-IE: fix for issue 148, rename all kept HAPs to NOI regardless of mechanism explicitness
 C..................... Otherwise, if pollutant is not an explicit species, rename to NOI
-                    ELSE
+                    ELSE IF( .NOT. ITEXPL( CPOLRAW ) ) THEN
                 
 C.........................  Create NOI name
                         POLNAM = INVDNAM( CPOL )
@@ -675,7 +674,7 @@ C................  Store pollutant for this position
 
         ENDDO
         
-        IF ( .NOT. KEEPVOC ) INVSTAT ( IPOSVOC ) = 0 ! UNC-IE Feb 2024: drop VOC from INVSTAT if there is no VOC remains after HAPs integration
+        IF ( .NOT. KEEPVOC .AND. IPOSVOC > 0 ) INVSTAT ( IPOSVOC ) = 0 ! UNC-IE: Guard IPOSVOC > 0 when 100% non-integrated
         
         DEALLOCATE( TMPNPCNT, TMPPOLVAL, TMPPOSCOD )
         
